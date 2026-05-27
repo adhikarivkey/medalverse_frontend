@@ -1,8 +1,62 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useLayoutEffect, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Cloud, X } from "lucide-react";
+
+const DESKTOP_MQ = "(min-width: 1024px)";
+
+function useStoragePopoverLayout(
+  anchorRef: React.RefObject<HTMLDivElement | null>,
+  open: boolean
+) {
+  const [panelStyle, setPanelStyle] = useState<CSSProperties | null>(null);
+  const [showBackdrop, setShowBackdrop] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!open || !anchorRef.current) {
+      setPanelStyle(null);
+      setShowBackdrop(false);
+      return;
+    }
+
+    const update = () => {
+      const el = anchorRef.current;
+      if (!el) return;
+
+      const rect = el.getBoundingClientRect();
+      const isDesktop = window.matchMedia(DESKTOP_MQ).matches;
+
+      if (isDesktop) {
+        setShowBackdrop(false);
+        setPanelStyle({
+          position: "fixed",
+          left: rect.right + 12,
+          bottom: Math.max(12, window.innerHeight - rect.bottom),
+          zIndex: 10050,
+        });
+      } else {
+        setShowBackdrop(true);
+        setPanelStyle({
+          position: "fixed",
+          left: 16,
+          bottom: 80,
+          zIndex: 10050,
+        });
+      }
+    };
+
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open, anchorRef]);
+
+  return { panelStyle, showBackdrop };
+}
 
 export type StorageCategory = {
   name: string;
@@ -47,21 +101,20 @@ export const mockCriticalStorage: StorageMockData = {
 export function StorageWidget() {
   const [isCriticalMock, setIsCriticalMock] = useState(false);
   const [showPopover, setShowPopover] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const { panelStyle, showBackdrop } = useStoragePopoverLayout(anchorRef, showPopover);
   const MIN_PX = 4;
 
   const data = isCriticalMock ? mockCriticalStorage : mockNormalStorage;
   const usagePercent = Math.round((data.usedGB / data.totalGB) * 100);
   const isCritical = usagePercent >= 90;
 
-  const popoverPanel = (
+  const popoverPanel = panelStyle ? (
     <div
       role="dialog"
       aria-label="Storage details"
-      className={[
-        "z-[9999] w-[min(280px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.12)]",
-        "max-lg:fixed max-lg:bottom-20 max-lg:left-4 max-lg:max-h-[calc(100vh-7rem)] max-lg:translate-x-0",
-        "lg:absolute lg:bottom-0 lg:left-full lg:ml-3 lg:translate-x-0",
-      ].join(" ")}
+      style={panelStyle}
+      className="w-[min(280px,calc(100vw-2rem))] max-h-[min(480px,calc(100vh-6rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.12)]"
     >
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
         <span className="inline-flex items-center gap-2 text-body-sm-medium text-text-primary">
@@ -78,7 +131,7 @@ export function StorageWidget() {
         </button>
       </div>
 
-      <div className="max-h-[calc(100vh-12rem)] overflow-y-auto p-4 lg:max-h-none">
+      <div className="max-h-[calc(100vh-12rem)] overflow-y-auto p-4">
         <div className="mb-6 flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-slate-50">
           {data.categories.map((cat, idx) => (
             <div
@@ -124,7 +177,7 @@ export function StorageWidget() {
         </div>
       </div>
     </div>
-  );
+  ) : null;
 
   return (
     <>
@@ -138,7 +191,7 @@ export function StorageWidget() {
         </button>
       ) : null}
 
-      <div className="relative mt-auto shrink-0 border-t border-slate-100 px-4 pb-2 pt-4">
+      <div ref={anchorRef} className="relative mt-auto shrink-0 border-t border-slate-100 px-4 pb-2 pt-4">
         <button
           type="button"
           onClick={() => setShowPopover((prev) => !prev)}
@@ -183,22 +236,22 @@ export function StorageWidget() {
           </button>
         ) : null}
 
-        {showPopover ? (
-          <>
-            {createPortal(
+        {showPopover && popoverPanel
+          ? createPortal(
               <>
-                <button
-                  type="button"
-                  aria-label="Close storage details"
-                  className="fixed inset-0 z-[9998] bg-black/25 lg:hidden"
-                  onClick={() => setShowPopover(false)}
-                />
+                {showBackdrop ? (
+                  <button
+                    type="button"
+                    aria-label="Close storage details"
+                    className="fixed inset-0 z-[10049] bg-black/25"
+                    onClick={() => setShowPopover(false)}
+                  />
+                ) : null}
                 {popoverPanel}
               </>,
               document.body,
-            )}
-          </>
-        ) : null}
+            )
+          : null}
       </div>
     </>
   );
